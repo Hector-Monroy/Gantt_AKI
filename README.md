@@ -33,6 +33,12 @@ Gantt_AKI/
 2. Actualizar la información de tareas en `data/tareas.csv`.
 3. Ejecutar scripts de apoyo para generar gráficos o reportes.
 
+## Páginas publicadas
+
+- `index.html` — contenedor con pestañas (**AKITO** | **Prosone**). Abre `#akito` o `#prosone`.
+- `akito.html` — Gantt del roadmap AKITO (antes era `index.html`; se publica desde `claude/gantt-aki.html` del proyecto).
+- `prosone.html` — Gantt de US y Problemas con tag AKI del board Prosone (foto de Azure DevOps entre `/*__PROSONE_DATA_START__*/` y `/*__PROSONE_DATA_END__*/`).
+
 ## Estado
 
 En desarrollo.

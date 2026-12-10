@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gantt Prosone</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1:#fcfcfb; --page:#f9f9f7; --text-primary:#0b0b0b; --text-secondary:#52514e; --text-muted:#898781;
+    --grid:#e1e0d9; --baseline:#c3c2b7; --border:rgba(11,11,11,0.10);
+    --st-active:#2a78d6; --st-resolved:#eda100; --st-ready:#1baf7a; --st-closed:#4a3aa7; --st-other:#b9b8b0;
+    --today:#d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --surface-1:#1a1a19; --page:#0d0d0d; --text-primary:#fff; --text-secondary:#c3c2b7; --text-muted:#898781;
+      --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,0.10);
+      --st-active:#3987e5; --st-resolved:#c98500; --st-ready:#199e70; --st-closed:#9085e9; --st-other:#55544f;
+      --today:#e66767;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface-1:#1a1a19; --page:#0d0d0d; --text-primary:#fff; --text-secondary:#c3c2b7; --text-muted:#898781;
+    --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,0.10);
+    --st-active:#3987e5; --st-resolved:#c98500; --st-ready:#199e70; --st-closed:#9085e9; --st-other:#55544f;
+    --today:#e66767;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; padding:0; background:var(--page); }
+  .viz-root { font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--page); color:var(--text-primary);
+    padding:20px; max-width:1480px; margin:0 auto; }
+  .card { background:var(--surface-1); border:1px solid var(--border); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+  .top-row { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:19px; margin:0 0 4px 0; font-weight:700; text-wrap:balance; }
+  .subtitle { color:var(--text-secondary); font-size:13px; margin:0; max-width:820px; line-height:1.45; }
+  .btn { font:inherit; font-size:12.5px; font-weight:600; color:var(--text-primary); background:var(--surface-1);
+    border:1px solid var(--border); border-radius:8px; padding:7px 12px; cursor:pointer; }
+  .btn:hover { filter:brightness(0.96); }
+  .btn.active { background:var(--text-primary); color:var(--surface-1); border-color:var(--text-primary); }
+  .btnrow { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+  .stat-row { display:flex; gap:12px; flex-wrap:wrap; }
+  .stat-tile { flex:1; min-width:150px; border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .stat-label { font-size:11.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.03em; margin-bottom:4px; display:flex; align-items:center; gap:6px; }
+  .stat-value { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .stat-sub { font-size:11.5px; color:var(--text-secondary); margin-top:2px; }
+  .swatch { width:11px; height:11px; border-radius:3px; flex-shrink:0; display:inline-block; }
+
+  .toolbar { display:flex; gap:18px; flex-wrap:wrap; align-items:center; font-size:12.5px; color:var(--text-secondary); }
+  .toolbar .grp { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .toolbar .grp > span.lbl { font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:var(--text-muted); margin-right:2px; }
+  .chip { font:inherit; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--surface-1); color:var(--text-secondary);
+    border-radius:999px; padding:4px 10px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .chip.on { color:var(--text-primary); border-color:var(--text-primary); }
+  .chip:not(.on) .swatch { opacity:.35; }
+  .search { font:inherit; font-size:12.5px; padding:5px 9px; border:1px solid var(--border); border-radius:8px; background:var(--surface-1); color:var(--text-primary); width:200px; }
+
+  .gantt-wrap { display:flex; overflow:hidden; }
+  .row-labels { flex:0 0 420px; max-width:420px; border-right:1px solid var(--grid); }
+  .head-spacer { height:58px; border-bottom:1px solid var(--grid); display:flex; align-items:flex-end; padding:0 10px 6px 2px; font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.03em; }
+  .track-scroll { flex:1; overflow-x:auto; min-width:0; }
+  .row-lbl { height:58px; border-bottom:1px solid var(--grid); padding:6px 10px 6px 2px; display:flex; flex-direction:column; justify-content:center; gap:3px; overflow:hidden; }
+  .row-lbl .l1 { display:flex; align-items:center; gap:6px; min-width:0; }
+  .tag { flex-shrink:0; font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; background:var(--border); color:var(--text-primary); white-space:nowrap; text-decoration:none; }
+  .tag:hover { text-decoration:underline; }
+  .tag.prob { background:rgba(208,59,59,0.14); color:#a02a2a; }
+  [data-theme="dark"] .tag.prob { color:#f09a9a; background:rgba(230,103,103,0.2); }
+  .row-lbl .ttl { font-size:12px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .row-lbl .l2 { display:flex; align-items:center; gap:5px; font-size:10.5px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; }
+  .pill { display:inline-flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums; }
+  .pill .swatch { width:8px; height:8px; border-radius:2px; }
+  .who { color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; }
+  .closed-badge { font-size:10px; font-weight:700; color:var(--surface-1); background:var(--st-closed); border-radius:4px; padding:1px 5px; }
+  .cur { font-size:10px; font-weight:700; padding:1px 5px; border-radius:4px; color:#fff; }
+
+  .axis-months { position:relative; height:20px; border-bottom:1px solid var(--grid); }
+  .axis-months span { position:absolute; top:3px; font-size:11px; color:var(--text-muted); font-weight:600; white-space:nowrap; padding-left:4px; border-left:1px solid var(--baseline); height:17px; }
+  .axis-weeks { position:relative; height:38px; border-bottom:1px solid var(--grid); }
+  .axis-weeks .wk { position:absolute; top:0; height:100%; border-left:1px solid var(--grid); font-size:9.5px; color:var(--text-muted); padding:4px 0 0 3px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .track { position:relative; }
+  .track .gridline { position:absolute; top:0; bottom:0; border-left:1px solid var(--grid); opacity:.6; }
+  .track .weekend { position:absolute; top:0; bottom:0; background:var(--grid); opacity:.25; }
+  .track .today-line { position:absolute; top:0; bottom:0; border-left:2px dashed var(--today); z-index:3; }
+  .today-label { position:absolute; top:22px; font-size:10px; color:var(--today); font-weight:700; white-space:nowrap; transform:translateX(-50%); background:var(--surface-1); padding:0 3px; z-index:4; }
+  .track-row { position:relative; height:58px; border-bottom:1px solid var(--grid); }
+  .seg { position:absolute; top:17px; height:24px; cursor:default; }
+  .seg:first-child { border-top-left-radius:6px; border-bottom-left-radius:6px; }
+  .seg.last { border-top-right-radius:6px; border-bottom-right-radius:6px; }
+  .seg.open { background-image:repeating-linear-gradient(135deg, rgba(255,255,255,0.22) 0 6px, transparent 6px 12px); }
+  .seg-lbl { position:absolute; top:17px; height:24px; display:flex; align-items:center; font-size:10.5px; font-weight:700; color:#fff; padding-left:6px; white-space:nowrap; pointer-events:none; overflow:hidden; }
+  .closed-mark { position:absolute; top:19px; height:20px; display:flex; align-items:center; font-size:10px; font-weight:700; color:#fff; background:var(--st-closed); border-radius:4px; padding:0 6px; white-space:nowrap; z-index:2; }
+  .after-lbl { position:absolute; top:20px; font-size:10.5px; color:var(--text-secondary); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .group-row { height:30px; display:flex; align-items:center; gap:8px; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--text-secondary); border-bottom:1px solid var(--grid); background:var(--page); padding-left:2px; }
+  .track .group-row { padding:0; }
+  .empty { padding:30px; text-align:center; color:var(--text-muted); font-size:13px; }
+  .note { font-size:12px; color:var(--text-secondary); line-height:1.55; }
+  .note b { color:var(--text-primary); }
+  #tip { position:fixed; z-index:50; pointer-events:none; background:var(--surface-1); border:1px solid var(--border); border-radius:8px; padding:8px 10px;
+    font-size:12px; color:var(--text-primary); box-shadow:0 8px 24px rgba(0,0,0,0.18); max-width:320px; display:none; line-height:1.45; }
+  #tip .muted { color:var(--text-secondary); }
+  [hidden] { display:none !important; }
+  @media (max-width:720px) { .row-labels { flex-basis:220px; max-width:220px; } .row-lbl .l2 .who { display:none; } }
+</style>
+</head>
+<body>
+<div class="viz-root">
+
+  <div class="card top-row">
+    <div>
+      <h1>Prosone — US y Problemas con tag AKI</h1>
+      <p class="subtitle" id="subtitle"></p>
+    </div>
+    <div class="btnrow">
+      <button class="btn" id="btnTheme">Modo oscuro</button>
+    </div>
+  </div>
+
+  <div class="card"><div class="stat-row" id="stats"></div></div>
+
+  <div class="card">
+    <div class="toolbar">
+      <div class="grp" id="fState"><span class="lbl">Estado actual</span></div>
+      <div class="grp" id="fType"><span class="lbl">Tipo</span></div>
+      <div class="grp"><span class="lbl">Orden</span>
+        <button class="chip" data-sort="group">Por estado</button>
+        <button class="chip" data-sort="start">Por fecha de inicio</button>
+      </div>
+      <div class="grp"><span class="lbl">Zoom</span>
+        <button class="chip" data-zoom="4">Meses</button>
+        <button class="chip" data-zoom="10">Semanas</button>
+        <button class="chip" data-zoom="22">Días</button>
+      </div>
+      <input class="search" id="q" type="search" placeholder="Buscar ID, título o persona">
+    </div>
+  </div>
+
+  <div class="card" style="padding:0; overflow:hidden">
+    <div class="gantt-wrap">
+      <div class="row-labels" id="labels"></div>
+      <div class="track-scroll" id="scroller">
+        <div id="axisMonths" class="axis-months"></div>
+        <div id="axisWeeks" class="axis-weeks"></div>
+        <div id="track" class="track"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card note">
+    <b>Cómo se lee.</b> Cada barra arranca la primera vez que el item pasó a <b>Active</b> y se parte en tramos por estado, en el orden real en que ocurrieron
+    (si regresó de Resolved a Active, se ve el tramo azul otra vez). <b>Active</b> = en el sprint actual, <b>Resolved</b> = de nuestro lado, pendiente de QA,
+    <b>Ready</b> = listo para salir a Prod. Los items que siguen abiertos tienen el último tramo rayado y llegan hasta hoy; los <b>Closed</b> del último mes terminan con la marca morada en la fecha de cierre.
+    Los días de cada estado (<i>Act 5.2d · Res 3.0d · Rdy 1.0d</i>) son días hábiles (lunes a viernes, sin feriados de Guatemala). Pasa el cursor sobre un tramo para ver fechas exactas;
+    el número del item abre la tarjeta en Azure DevOps. El iteration path no se usa.
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+/*__PROSONE_DATA_START__*/
+var PROSONE_DATA = [[5121, "U", "Wait Time en 83.13 AKI", "Y", "Dennys Véliz", "2510152010N 2510152105A 2511052113Y"], [6636, "U", "Usar SQL Express 2022 en Cajas AKI", "A", "Dennys Véliz", "2601122120N 2601122324A 2602182124D 2602231818A"], [7918, "U", "Evitar mensaje “Confirmar reenvío del formulario” al regresar desde Orden de Compra", "S", "carlos.mendez", "2602112017N 2602112018D 2602122010A 2602261729S 2603111611Y 2604151605S 2604161725A 2604231907S 2604291643A 2605141743S"], [9189, "U", "Query PVOperadora Tabla: tempdet_recompra", "A", "Erick Argueta", "2603031647N 2603042204A"], [11167, "U", "AKI - Actualización de TLS", "A", "Erick Argueta", "2604281755N 2604281755A"], [14326, "U", "AKI: Funcionalidad de Traslados de tiendas", "C", "carlos.mendez", "2606111816N 2606111816A 2607141609S 2607141742Y 2607141743S 2607141800Y 2611201559C"], [17451, "U", "Problemas con Facturas Amatitlan", "Y", "carlos.mendez", "2608122102N 2608122117A 2609092118Y"], [19607, "U", "AKIOL: Implementar procesamiento batch para cargas masivas de alto volumen", "C", "carlos.mendez", "2609041915N 2609041930D 2609101807A 2610011730S 2610151735A 2611161627S 2611161632Y 2611201557C 2611202307Y 2611231704C"], [20403, "U", "AKI-Registro de último inicio de sesión por usuario – POS, AKIOL y Consola Admin", "S", "carlos.mendez", "2609100207N 2609100208D 2610011849A 2611191841S"], [21045, "U", "AKI- Manejo de Arbol de Recompra desde AKIOL y Desplegar la categoría en Definición de Artículo", "A", "carlos.mendez", "2609142314N 2609142317D 2609171857A 2610011730S 2610121718A 2610151757S 2610221723A 2610291853S 2611181512A 2611191726S 2611201600Y 2611231711A 2611261751S 2611301651Y 2611301653S 2612101724A"], [21624, "U", "Problemas en la trasformacion de padre a -m", "S", "carlos.mendez", "2609231818N 2609232127A 2610142140S"], [22003, "U", "AKI: AKIOL- Poder seleccionar varias listas en definición de ofertas", "Y", "Jeimy De Leon", "2609281528N 2609281528A 2610081722S 2610121718A 2610151759S 2611191726A 2611191840S 2611201604Y 2611231705S 2611231710A 2611261749S 2611271814Y"], [22479, "P", "AKI: Fixes para Existencia SKU/Tienda - Productos Consignados", "Y", "carlos.mendez", "2610081837N 2610081846A 2610221752S 2611251709Y 2611251709C 2611251709N 2611251711S 2611251729A 2611261749S 2611301652Y"], [23036, "P", "Boton de Salir devuelve error 404", "C", "Samuel Alejandro Ruiz Escalona", "2610151747N 2610151747D 2611021722Y 2611161641C"], [23066, "U", "AKI: Ventas al crédito -Cambios en webservice para considerar lista de precios de tienda o de lista diferenciada del cliente", "A", "carlos.mendez", "2610151827N 2610151829A 2611051836S 2612101723A"], [23068, "U", "AKI: Consola administrativa: Exportar reporte en formato excel", "S", "carlos.mendez", "2610151840N 2610151845A 2610231739Y 2610271806A 2611121759S 2611231657A 2611261609S 2612101722A 2612101803S"], [23786, "U", "AKI- Reporte consolidado para Jefferson", "S", "carlos.mendez", "2610221850N 2610291729A 2612031714S"], [24007, "P", "Descuento por combo no aparece al seleccionar lista de precio", "Y", "carlos.mendez", "2610232134N 2610232134D 2610261535A 2610261535D 2610271740A 2611121806S 2612022120A 2612031705S 2612071715C 2612071715Y"], [24397, "P", "AKI: Carga de Articulos Masiva no funciona", "C", "carlos.mendez", "2610271716N 2610271716D 2610281740A 2610291846S 2611091633Y 2611161638C"], [24467, "U", "AKI-Traslados- Mejoras en el registro y resumen de traslados (tanto para Despacho como para Recepción)", "C", "carlos.mendez", "2610272045N 2610272103D 2610291903A 2611021631S 2611161658Y 2611201559C"], [24480, "U", "AKI-Traslados-Anulación de traslados entre tiendas por usuario autorizado", "C", "carlos.mendez", "2610272354N 2610272356D 2611051902A 2611121751S 2611191726A 2611191806S 2611261608Y 2611300403C"], [24481, "U", "AKI-Traslados: Mostrar Consulta de log de errores de traslados entre tiendas", "A", "carlos.mendez", "2610272357N 2610272357D 2611191841A"], [24647, "U", "AKI-AKIOL- Carga masiva para precios por volumen", "Y", "carlos.mendez", "2610291755N 2610291807A 2611121757S 2611191725A 2611191756S 2611201600Y"], [24799, "P", "Problemas de Crear Combos", "C", "Erick Argueta", "2611021639N 2611021647A 2611051845S 2611091634Y 2611161641C"], [25392, "U", "AKI- AKIOL- Agregar conteo de lineas en la OC y de lineas recibido bodega", "S", "carlos.mendez", "2611091523N 2611091524D 2611191850A 2611261757S 2611271822A 2612031714S"], [25596, "U", "AKI -Validar límite de 400 líneas para autorización automática de OC tipo RE y RE0", "Y", "carlos.mendez", "2611102125N 2611102140D 2611121816A 2611181431S 2612042147Y 2612042148S 2612071705Y"], [26429, "P", "AKIOL: Error al editar artículos y problema con checkbox consignado", "Y", "carlos.mendez", "2611191357N 2611191358D 2611191835A 2611261625S 2611271820Y"], [26812, "U", "AKIOL: Pantalla para administrar precios por volumen", "S", "carlos.mendez", "2611191926N 2611191926D 2611191929A 2611261755S 2611271823A 2612031713S"], [26869, "U", "AKIOL: Incorporar al repositorio la UI de Órdenes de Compra (v09r05–v09r09b)", "A", "carlos.mendez", "2611210736N 2611240341D 2611261808A"], [27155, "U", "AKIOL/APIPOS: No incluir la cadena de conexión de SAP en el mensaje de error de OpenSBO", "S", "carlos.mendez", "2611232222N 2611240341D 2611261807A 2612031727S"], [27482, "P", "DTS Articulos se Tienen que borrar las barras en blanco", "S", "carlos.mendez", "2611252339N 2611261635D 2611261759A 2612031713S"], [27589, "U", "AKIOL: CargaMasiva valida el proveedor con la conexión equivocada", "S", "carlos.mendez", "2611271111N 2611290714A 2611290715S"], [27631, "P", "AKI: Fixes para Existencia SKU/Tienda - Guiones -M", "S", "carlos.mendez", "2611271832N 2611271832A 2612031843S"], [27662, "U", "AKIOL: el bloqueo de seguridad redirige a una página inexistente fuera de la raíz", "A", "carlos.mendez", "2611290047N 2611290714A"], [27663, "U", "AKIOL: permisos de impresión y columna Recibido en Tienda en traslados (v09r15a)", "S", "carlos.mendez", "2611290700N 2611290714A 2612031731S"], [27712, "P", "Mensaje de Error en despacho/recepcion de traslado cuando se ingresa SKU sin traslado", "C", "carlos.mendez", "2611301603N 2611301607A 2612101811C"], [27768, "P", "AKI: Anulación de traslados no regresó las unidades a la bodega de ventas de la tienda origen", "C", "carlos.mendez", "2612011406N 2612011428D 2612031620A 2612031626S 2612042140Y 2612071704C"]];
+var PROSONE_SNAPSHOT = "2612101925";
+/*__PROSONE_DATA_END__*/
+(function(){
+  var HOUR = 3600000, DAY = 86400000, TZ = -6*HOUR; // Guatemala UTC-6, sin horario de verano
+  var STATES = {
+    A:{name:'Active',   sh:'Act', v:'--st-active'},
+    S:{name:'Resolved', sh:'Res', v:'--st-resolved'},
+    Y:{name:'Ready',    sh:'Rdy', v:'--st-ready'},
+    C:{name:'Closed',   sh:'Cls', v:'--st-closed'},
+    D:{name:'Design',   sh:'Des', v:'--st-other'},
+    N:{name:'New',      sh:'New', v:'--st-other'},
+    X:{name:'Removed',  sh:'Rem', v:'--st-other'}
+  };
+  var CUR_ORDER = ['A','S','Y','C'];
+  var MONTHS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  var MONTHS_L = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  // Feriados de Guatemala (días completos) en el rango de los datos.
+  var HOL = {};
+  ['2025-10-20','2025-12-25','2026-01-01','2026-04-02','2026-04-03','2026-05-01','2026-06-30','2026-09-15','2026-10-20','2026-12-25','2027-01-01']
+    .forEach(function(s){ HOL[Date.parse(s+'T00:00:00Z')] = true; });
+
+  // Las fechas se manejan en "hora local de Guatemala expresada como UTC" para que getUTC* dé el día local.
+  function parseT(s){ return Date.UTC(2000+ +s.slice(0,2), +s.slice(2,4)-1, +s.slice(4,6), +s.slice(6,8), +s.slice(8,10)) + TZ; }
+  var NOW = parseT(PROSONE_SNAPSHOT);
+  function dayStart(ms){ return Math.floor(ms/DAY)*DAY; }
+  function isWorkday(ms){ var d = new Date(dayStart(ms)).getUTCDay(); return d!==0 && d!==6 && !HOL[dayStart(ms)]; }
+  function workDays(a,b){ // días hábiles (fraccionales) entre a y b
+    var t = 0, cur = a;
+    while (cur < b){ var next = Math.min(dayStart(cur)+DAY, b); if (isWorkday(cur)) t += next-cur; cur = next; }
+    return t/DAY;
+  }
+  function fmtD(ms){ var d=new Date(ms); return d.getUTCDate()+' '+MONTHS[d.getUTCMonth()]+' '+String(d.getUTCFullYear()).slice(2); }
+  function fmtDT(ms){ var d=new Date(ms); return fmtD(ms)+' '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0'); }
+  function fmtN(n){ return (Math.round(n*10)/10).toLocaleString('es-GT',{minimumFractionDigits:1,maximumFractionDigits:1}); }
+  function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function col(k){ return 'var('+STATES[k].v+')'; }
+
+  // ---- Procesar items ----
+  var ITEMS = PROSONE_DATA.map(function(r){
+    var tr = r[5].split(' ').map(function(x){ return {t:parseT(x.slice(0,10)), s:x.slice(10)}; });
+    var i0 = -1, fromActive = true;
+    for (var i=0;i<tr.length;i++) if (tr[i].s==='A'){ i0=i; break; }
+    if (i0<0){ fromActive=false; for (i=0;i<tr.length;i++) if ('SYC'.indexOf(tr[i].s)>=0){ i0=i; break; } }
+    var cur = r[3], end = NOW, closedAt = null;
+    if (cur==='C'){ closedAt = tr[tr.length-1].t; end = closedAt; }
+    var segs = [];
+    if (i0>=0) for (i=i0;i<tr.length;i++){
+      var a = tr[i].t, b = (i+1<tr.length) ? tr[i+1].t : end;
+      if (cur==='C' && i===tr.length-1) break; // el cierre final se dibuja como marca
+      if (b<=a) continue;
+      segs.push({s:tr[i].s, a:a, b:b, d:workDays(a,b), open:(i===tr.length-1)});
+    }
+    var tot = {A:0,S:0,Y:0}; segs.forEach(function(g){ if (tot[g.s]!==undefined) tot[g.s]+=g.d; });
+    return {id:r[0], type:r[1]==='P'?'Problema':(r[1]==='B'?'Bug':'User Story'), title:r[2], cur:cur, who:r[4],
+      start: i0>=0 ? tr[i0].t : null, fromActive:fromActive, segs:segs, tot:tot, closedAt:closedAt, end:end};
+  }).filter(function(it){ return it.start!==null; });
+
+  // ---- Estado de la vista ----
+  var view = { states:{A:1,S:1,Y:1,C:1}, types:{}, sort:'group', zoom:10, q:'' };
+  ITEMS.forEach(function(it){ view.types[it.type]=1; });
+  try { var saved = JSON.parse(localStorage.getItem('prosone-view')||'null'); if (saved){ view.sort=saved.sort||view.sort; view.zoom=saved.zoom||view.zoom; } } catch(e){}
+  function save(){ try { localStorage.setItem('prosone-view', JSON.stringify({sort:view.sort, zoom:view.zoom})); } catch(e){} }
+
+  // ---- Cabecera / stats ----
+  var snapD = new Date(NOW);
+  document.getElementById('subtitle').innerHTML =
+    'Board Prosone Team · Stories, tag <b>AKI</b>. Incluye User Stories y Problemas en Active, Resolved y Ready, más los que se cerraron en el último mes. '+
+    'Foto tomada de Azure DevOps el <b>'+snapD.getUTCDate()+' de '+MONTHS_L[snapD.getUTCMonth()].toLowerCase()+' de '+snapD.getUTCFullYear()+', '+
+    String(snapD.getUTCHours()).padStart(2,'0')+':'+String(snapD.getUTCMinutes()).padStart(2,'0')+'</b> (hora Guatemala).';
+
+  function avg(arr){ return arr.length ? arr.reduce(function(a,b){return a+b;},0)/arr.length : 0; }
+  (function(){
+    var c = {A:0,S:0,Y:0,C:0}; ITEMS.forEach(function(it){ c[it.cur]++; });
+    var tiles = [
+      {k:'A', lbl:'Active', v:c.A, sub:'en el sprint actual'},
+      {k:'S', lbl:'Resolved', v:c.S, sub:'pendientes de QA'},
+      {k:'Y', lbl:'Ready', v:c.Y, sub:'listos para Prod'},
+      {k:'C', lbl:'Closed', v:c.C, sub:'cerrados en el último mes'}
+    ];
+    var qa = avg(ITEMS.filter(function(i){return i.tot.S>0;}).map(function(i){return i.tot.S;}));
+    var act = avg(ITEMS.filter(function(i){return i.tot.A>0;}).map(function(i){return i.tot.A;}));
+    var html = tiles.map(function(t){
+      return '<div class="stat-tile"><div class="stat-label"><span class="swatch" style="background:'+col(t.k)+'"></span>'+t.lbl+'</div>'+
+             '<div class="stat-value">'+t.v+'</div><div class="stat-sub">'+t.sub+'</div></div>';
+    }).join('');
+    html += '<div class="stat-tile"><div class="stat-label">Promedio en Active</div><div class="stat-value">'+fmtN(act)+' d</div><div class="stat-sub">días hábiles por item</div></div>';
+    html += '<div class="stat-tile"><div class="stat-label">Promedio en Resolved</div><div class="stat-value">'+fmtN(qa)+' d</div><div class="stat-sub">días hábiles esperando QA</div></div>';
+    document.getElementById('stats').innerHTML = html;
+  })();
+
+  // ---- Filtros ----
+  var fState = document.getElementById('fState'), fType = document.getElementById('fType');
+  CUR_ORDER.forEach(function(k){
+    var n = ITEMS.filter(function(i){return i.cur===k;}).length;
+    var b = document.createElement('button'); b.className='chip on'; b.dataset.st=k;
+    b.innerHTML = '<span class="swatch" style="background:'+col(k)+'"></span>'+STATES[k].name+' · '+n;
+    b.onclick = function(){ view.states[k] = view.states[k]?0:1; b.classList.toggle('on', !!view.states[k]); render(); };
+    fState.appendChild(b);
+  });
+  Object.keys(view.types).forEach(function(t){
+    var n = ITEMS.filter(function(i){return i.type===t;}).length;
+    var b = document.createElement('button'); b.className='chip on'; b.textContent = t+' · '+n;
+    b.onclick = function(){ view.types[t] = view.types[t]?0:1; b.classList.toggle('on', !!view.types[t]); render(); };
+    fType.appendChild(b);
+  });
+  document.querySelectorAll('[data-sort]').forEach(function(b){
+    b.onclick = function(){ view.sort = b.dataset.sort; save(); render(); };
+  });
+  document.querySelectorAll('[data-zoom]').forEach(function(b){
+    b.onclick = function(){ view.zoom = +b.dataset.zoom; save(); render(true); };
+  });
+  document.getElementById('q').oninput = function(e){ view.q = e.target.value.trim().toLowerCase(); render(); };
+
+  // ---- Tema ----
+  var btnTheme = document.getElementById('btnTheme');
+  function isDark(){ var t=document.documentElement.getAttribute('data-theme'); return t ? t==='dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+  function syncThemeBtn(){ btnTheme.textContent = isDark() ? 'Modo claro' : 'Modo oscuro'; }
+  btnTheme.onclick = function(){ document.documentElement.setAttribute('data-theme', isDark()?'light':'dark'); syncThemeBtn(); };
+  syncThemeBtn();
+
+  // ---- Tooltip ----
+  var tip = document.getElementById('tip');
+  function showTip(e, html){ tip.innerHTML = html; tip.style.display='block'; moveTip(e); }
+  function moveTip(e){ var x=e.clientX+14, y=e.clientY+14; var w=tip.offsetWidth, h=tip.offsetHeight;
+    if (x+w>innerWidth-8) x=e.clientX-w-14; if (y+h>innerHeight-8) y=e.clientY-h-14; tip.style.left=x+'px'; tip.style.top=y+'px'; }
+  function hideTip(){ tip.style.display='none'; }
+
+  // ---- Render ----
+  var ROW_H = 58, GROUP_H = 30;
+  function adoUrl(id){ return 'https://dev.azure.com/DevTaladro/Prosone/_workitems/edit/'+id; }
+
+  function render(rescroll){
+    document.querySelectorAll('[data-sort]').forEach(function(b){ b.classList.toggle('on', b.dataset.sort===view.sort); });
+    document.querySelectorAll('[data-zoom]').forEach(function(b){ b.classList.toggle('on', +b.dataset.zoom===view.zoom); });
+
+    var list = ITEMS.filter(function(it){
+      if (!view.states[it.cur] || !view.types[it.type]) return false;
+      if (view.q){ var h=(it.id+' '+it.title+' '+it.who).toLowerCase(); if (h.indexOf(view.q)<0) return false; }
+      return true;
+    });
+    list.sort(function(a,b){
+      if (view.sort==='group'){ var g = CUR_ORDER.indexOf(a.cur)-CUR_ORDER.indexOf(b.cur); if (g) return g; }
+      return a.start-b.start;
+    });
+
+    var labels = document.getElementById('labels'), track = document.getElementById('track');
+    var am = document.getElementById('axisMonths'), aw = document.getElementById('axisWeeks');
+    if (!list.length){
+      labels.innerHTML = '<div class="head-spacer">Item</div>'; am.innerHTML=''; aw.innerHTML='';
+      track.innerHTML = '<div class="empty">Ningún item con esos filtros.</div>'; track.style.width='auto'; return;
+    }
+
+    // Rango del eje: lunes antes del primer inicio → domingo después de hoy
+    var minS = Math.min.apply(null, list.map(function(i){return i.start;}));
+    var d0 = dayStart(minS); d0 -= ((new Date(d0).getUTCDay()+6)%7)*DAY;
+    var d1 = dayStart(NOW) + DAY*(7 - ((new Date(dayStart(NOW)).getUTCDay()+6)%7)) + 7*DAY;
+    var PX = view.zoom, W = Math.round((d1-d0)/DAY*PX);
+    function x(ms){ return (ms-d0)/DAY*PX; }
+
+    // Eje
+    var mh='', wh='';
+    for (var m = new Date(d0); m.getTime()<d1; ){
+      var ms = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), 1);
+      var lx = Math.max(0, x(ms));
+      var nm = Date.UTC(m.getUTCFullYear(), m.getUTCMonth()+1, 1);
+      if ((x(nm)-lx) > 30) mh += '<span style="left:'+lx+'px">'+MONTHS_L[m.getUTCMonth()]+' '+m.getUTCFullYear()+'</span>';
+      m = new Date(nm);
+    }
+    var step = PX<6 ? 4 : 1; // en zoom "meses" marcar cada 4 semanas
+    var gh='', k=0;
+    for (var w=d0; w<d1; w+=7*DAY, k++){
+      if (PX>=6 || k%step===0) wh += '<div class="wk" style="left:'+x(w)+'px">'+(PX>=6? fmtD(w).slice(0,-3) : fmtD(w).slice(0,-3))+'</div>';
+      gh += '<div class="gridline" style="left:'+x(w)+'px"></div>';
+      if (PX>=10) gh += '<div class="weekend" style="left:'+x(w+5*DAY)+'px;width:'+(2*PX)+'px"></div>';
+    }
+    am.innerHTML = mh; aw.innerHTML = wh + '<div class="today-label" style="left:'+x(NOW)+'px">Hoy</div>';
+    am.style.width = aw.style.width = W+'px';
+
+    // Filas
+    var lh = '<div class="head-spacer">Item · días hábiles por estado</div>', th = '', lastG = null;
+    list.forEach(function(it){
+      if (view.sort==='group' && it.cur!==lastG){
+        lastG = it.cur;
+        var n = list.filter(function(i){return i.cur===it.cur;}).length;
+        var gl = '<span class="swatch" style="background:'+col(it.cur)+'"></span>'+STATES[it.cur].name+' · '+n;
+        lh += '<div class="group-row">'+gl+'</div>'; th += '<div class="group-row"></div>';
+      }
+      var pills = ['A','S','Y'].map(function(s){
+        return '<span class="pill" title="'+STATES[s].name+'"><span class="swatch" style="background:'+col(s)+'"></span>'+fmtN(it.tot[s])+'d</span>';
+      }).join(' ');
+      if (it.closedAt) pills += ' <span class="closed-badge">Closed '+fmtD(it.closedAt).slice(0,-3)+'</span>';
+      lh += '<div class="row-lbl"><div class="l1"><a class="tag'+(it.type==='Problema'?' prob':'')+'" href="'+adoUrl(it.id)+'" target="_blank" rel="noopener">'+
+            (it.type==='User Story'?'US':(it.type==='Problema'?'Prob':'Bug'))+' '+it.id+'</a>'+
+            '<span class="ttl" title="'+esc(it.title)+'">'+esc(it.title)+'</span></div>'+
+            '<div class="l2">'+pills+' <span class="who">· '+esc(it.who||'Sin asignar')+'</span></div></div>';
+
+      var row = '';
+      it.segs.forEach(function(g, i){
+        var left = x(g.a), wid = Math.max(2, x(g.b)-x(g.a));
+        var last = (i===it.segs.length-1);
+        row += '<div class="seg'+(last?' last':'')+(g.open && it.cur!=='C'?' open':'')+'" data-i="'+it.id+'" data-g="'+i+'" style="left:'+left+'px;width:'+wid+'px;background:'+col(g.s)+'"></div>';
+        if (wid > 44) row += '<div class="seg-lbl" style="left:'+left+'px;width:'+wid+'px">'+STATES[g.s].sh+' '+fmtN(g.d)+'d</div>';
+      });
+      var endX = x(it.end);
+      if (it.closedAt) row += '<div class="closed-mark" style="left:'+(endX+3)+'px">Closed</div>';
+      else row += '<div class="after-lbl" style="left:'+(endX+6)+'px">'+STATES[it.cur].name+'</div>';
+      th += '<div class="track-row">'+row+'</div>';
+    });
+    labels.innerHTML = lh;
+    track.innerHTML = gh + '<div class="today-line" style="left:'+x(NOW)+'px"></div>' + th;
+    track.style.width = W+'px';
+
+    // Tooltips
+    var byId = {}; ITEMS.forEach(function(i){ byId[i.id]=i; });
+    track.querySelectorAll('.seg').forEach(function(el){
+      var it = byId[el.dataset.i], g = it.segs[+el.dataset.g];
+      var html = '<b>'+(it.type==='User Story'?'US':it.type)+' '+it.id+'</b> · '+esc(it.title)+'<br>'+
+        '<span class="swatch" style="background:'+col(g.s)+'"></span> <b>'+STATES[g.s].name+'</b> · '+fmtN(g.d)+' días hábiles<br>'+
+        '<span class="muted">'+fmtDT(g.a)+' → '+(g.open && !it.closedAt ? 'hoy (sigue en '+STATES[g.s].name+')' : fmtDT(g.b))+'</span>';
+      if (g.s==='C') html += '<br><span class="muted">Se cerró y luego se reabrió.</span>';
+      el.onmouseenter = function(e){ showTip(e, html); }; el.onmousemove = moveTip; el.onmouseleave = hideTip;
+    });
+
+    if (rescroll !== false){
+      var sc = document.getElementById('scroller');
+      sc.scrollLeft = Math.max(0, x(NOW) - sc.clientWidth + 140);
+    }
+  }
+  render(true);
+})();
+</script>
+</body>
+</html>
