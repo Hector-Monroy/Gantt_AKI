@@ -9,7 +9,7 @@
     color-scheme: light;
     --surface-1:#fcfcfb; --page:#f9f9f7; --text-primary:#0b0b0b; --text-secondary:#52514e; --text-muted:#898781;
     --grid:#e1e0d9; --baseline:#c3c2b7; --border:rgba(11,11,11,0.10);
-    --st-active:#2a78d6; --st-resolved:#eda100; --st-ready:#1baf7a; --st-closed:#4a3aa7; --st-other:#b9b8b0;
+    --st-active:#2a78d6; --st-resolved:#D85A30; --st-ready:#1baf7a; --st-closed:#5F5E5A; --st-other:#b9b8b0;
     --today:#d03b3b;
   }
   @media (prefers-color-scheme: dark) {
@@ -17,7 +17,7 @@
       color-scheme: dark;
       --surface-1:#1a1a19; --page:#0d0d0d; --text-primary:#fff; --text-secondary:#c3c2b7; --text-muted:#898781;
       --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,0.10);
-      --st-active:#3987e5; --st-resolved:#c98500; --st-ready:#199e70; --st-closed:#9085e9; --st-other:#55544f;
+      --st-active:#3987e5; --st-resolved:#E2693A; --st-ready:#199e70; --st-closed:#888780; --st-other:#55544f;
       --today:#e66767;
     }
   }
@@ -25,7 +25,7 @@
     color-scheme: dark;
     --surface-1:#1a1a19; --page:#0d0d0d; --text-primary:#fff; --text-secondary:#c3c2b7; --text-muted:#898781;
     --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,0.10);
-    --st-active:#3987e5; --st-resolved:#c98500; --st-ready:#199e70; --st-closed:#9085e9; --st-other:#55544f;
+    --st-active:#3987e5; --st-resolved:#E2693A; --st-ready:#199e70; --st-closed:#888780; --st-other:#55544f;
     --today:#e66767;
   }
   * { box-sizing:border-box; }
@@ -151,8 +151,8 @@
   <div class="card note">
     <b>Cómo se lee.</b> Cada barra arranca la primera vez que el item pasó a <b>Active</b> y se parte en tramos por estado, en el orden real en que ocurrieron
     (si regresó de Resolved a Active, se ve el tramo azul otra vez). <b>Active</b> = en el sprint actual, <b>Resolved</b> = de nuestro lado, pendiente de QA,
-    <b>Ready</b> = listo para salir a Prod. Los items que siguen abiertos tienen el último tramo rayado y llegan hasta hoy; los <b>Closed</b> del último mes terminan con la marca morada en la fecha de cierre.
-    Los días de cada estado (<i>Act 5.2d · Res 3.0d · Rdy 1.0d</i>) son días hábiles (lunes a viernes, sin feriados de Guatemala). Pasa el cursor sobre un tramo para ver fechas exactas;
+    <b>Ready</b> = listo para salir a Prod. Los items que siguen abiertos tienen el último tramo rayado y llegan hasta hoy; los <b>Closed</b> del último mes terminan con la marca gris en la fecha de cierre.
+    Los días de cada estado (<i>Active 5.2d · Resolved 3.0d · Rdy 1.0d</i>) son días hábiles (lunes a viernes, sin feriados de Guatemala). Pasa el cursor sobre un tramo para ver fechas exactas;
     el número del item abre la tarjeta en Azure DevOps. El iteration path no se usa.
   </div>
 </div>
@@ -166,8 +166,8 @@ var PROSONE_SNAPSHOT = "2612101925";
 (function(){
   var HOUR = 3600000, DAY = 86400000, TZ = -6*HOUR; // Guatemala UTC-6, sin horario de verano
   var STATES = {
-    A:{name:'Active',   sh:'Act', v:'--st-active'},
-    S:{name:'Resolved', sh:'Res', v:'--st-resolved'},
+    A:{name:'Active',   sh:'Active', v:'--st-active'},
+    S:{name:'Resolved', sh:'Resolved', v:'--st-resolved'},
     Y:{name:'Ready',    sh:'Rdy', v:'--st-ready'},
     C:{name:'Closed',   sh:'Cls', v:'--st-closed'},
     D:{name:'Design',   sh:'Des', v:'--st-other'},
@@ -362,7 +362,7 @@ var PROSONE_SNAPSHOT = "2612101925";
         var left = x(g.a), wid = Math.max(2, x(g.b)-x(g.a));
         var last = (i===it.segs.length-1);
         row += '<div class="seg'+(last?' last':'')+(g.open && it.cur!=='C'?' open':'')+'" data-i="'+it.id+'" data-g="'+i+'" style="left:'+left+'px;width:'+wid+'px;background:'+col(g.s)+'"></div>';
-        if (wid > 44) row += '<div class="seg-lbl" style="left:'+left+'px;width:'+wid+'px">'+STATES[g.s].sh+' '+fmtN(g.d)+'d</div>';
+        var nn = fmtN(g.d), sl = nn+(nn==='1.0'?' día':' días'); if (wid <= sl.length*6.4+10) sl = nn+'d'; if (wid > sl.length*6.4+10) row += '<div class="seg-lbl" style="left:'+left+'px;width:'+wid+'px">'+sl+'</div>';
       });
       var endX = x(it.end);
       if (it.closedAt) row += '<div class="closed-mark" style="left:'+(endX+3)+'px">Closed</div>';
